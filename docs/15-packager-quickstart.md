@@ -15,6 +15,7 @@ app/
 ├── game/            游戏本体，默认映射至 D:/PvZ
 ├── overlay/         覆盖 Wine C 盘，空目录可省略
 ├── registry.json    注册表项数组
+├── exports.json     可选的文件管理开放目录
 ├── tips.json        可选的加载小贴士
 ├── controls.json    屏幕控件和自定义按钮
 └── icons/           可选的 SVG 按钮图标
@@ -30,7 +31,7 @@ app/
 python scripts/pack-game.py init 'D:\my-game' --name '我的游戏' --app-id com.example.mygame --exe 'Game.exe'
 ```
 
-`init` 只运行一次。它创建 `game/`、`overlay/` 和四个 JSON 文件。省略 `--app-id` 会生成独立安装 ID。把游戏文件放进 `D:\my-game\game\` 后，后续命令都把 `D:\my-game` 作为项目路径。
+`init` 只运行一次。它创建 `game/`、`overlay/` 和五个 JSON 文件。省略 `--app-id` 会生成独立安装 ID。把游戏文件放进 `D:\my-game\game\` 后，后续命令都把 `D:\my-game` 作为项目路径。
 
 ```powershell
 python scripts/pack-game.py 'D:\my-game' --validate-only
@@ -59,7 +60,8 @@ python scripts/pack-game.py 'D:\my-game'
 | `version` | SemVer 版本号。通过 `--version 1.2.3` 传入时可省略 |
 | `exe` | 实际游戏的 EXE 文件名，用来匹配窗口、识别运行配置和提取图标。只填文件名 |
 | `exec`（可选） | Windows 启动命令。省略时运行 `exe`，填写时仅执行这条命令 |
-| `exports`（可选） | [文件管理](exports.md)的开放目录列表。省略或填写 `[]` 时隐藏入口 |
+
+要在加载页显示「文件管理」，请在同目录的 [exports.json](exports.md) 里填写开放目录。省略该文件或填写 `[]` 时隐藏入口。
 
 ### 图标和高级字段
 

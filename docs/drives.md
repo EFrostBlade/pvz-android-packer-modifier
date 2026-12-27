@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [文档索引](README.md) · [默认项目布局](15-packager-quickstart.md) · [签名与发布](release.md)
 
-已有项目使用 `schemaVersion: 1`、`app` 和 `launch` 对象时，按本页维护。新建 PVZ 项目推荐使用 `game/` 布局，便于整体替换游戏目录和配置 `controls.json`、`tips.json`。
+已有项目使用 `schemaVersion: 1`、`app` 和 `launch` 对象时，按本页维护。新建 PVZ 项目推荐使用 `game/` 布局，便于整体替换游戏目录和配置 `controls.json`、`exports.json`、`tips.json`。
 
 ## 创建项目
 

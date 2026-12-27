@@ -546,7 +546,7 @@ class PackGameTest(unittest.TestCase):
         self.assertEqual(packer.main(command), 0)
         source = project
         self.assertEqual({p.name for p in source.iterdir()},
-                         {"game", "overlay", "registry.json", "controls.json", "tips.json", "pack.json"})
+                         {"game", "overlay", "registry.json", "controls.json", "exports.json", "tips.json", "pack.json"})
         config = json.loads((project / "pack.json").read_text(encoding="utf-8"))
         self.assertEqual(set(config), {"id", "name", "version", "exe"})
         config["shortName"] = "经典 & <短名>"
@@ -620,11 +620,14 @@ class PackGameTest(unittest.TestCase):
         project = self.temp / "WithFolders"
         self.assertEqual(packer.main(["init", str(project), "--app-id", "game.test", "--exe", "Game.exe"]), 0)
         config = json.loads((project / "pack.json").read_text(encoding="utf-8"))
+        self.assertNotIn("exports", config)
+        source = project / "exports.json"
+        self.assertEqual(json.loads(source.read_text()), [])
+        source.unlink()
         (project / "game/Game.exe").write_bytes(executable_bytes())
         (project / "overlay/file.dat").write_bytes(b"data")
         def check(exports):
-            config["exports"] = exports
-            (project / "pack.json").write_text(json.dumps(config), encoding="utf-8")
+            source.write_text(json.dumps(exports, ensure_ascii=False), encoding="utf-8-sig")
             return packer.validate_pack(project, "game.test")
         for tag, pack in [("omitted", packer.validate_pack(project, "game.test")), ("empty", check([]))]:
             output = self.temp / tag
@@ -642,6 +645,7 @@ class PackGameTest(unittest.TestCase):
                                           {"name": "空提示", "path": "C/empty"}])
         xml = ET.parse(output / "res/values/pack_branding.xml")
         self.assertEqual(xml.find("bool[@name='pack_has_exports']").text, "true")
+        self.assertFalse(any(f["path"].endswith("exports.json") for f in doc["files"]))
         for info in (False, 0, None, [], {}, "one\ntwo"):
             with self.subTest(info=info), self.assertRaises(packer.PackError):
                 check([{"name": "文件", "path": "C:/files", "info": info}])
@@ -654,6 +658,28 @@ class PackGameTest(unittest.TestCase):
                       "D:/PvZ/GAME.EXE", "C:/file.dat/test", "C://x", "C:/a/*", "Z:/tmp", "../file"]:
             with self.subTest(path=value), self.assertRaises(packer.PackError):
                 check([{"name": "files", "path": value}])
+
+    def test_exports_init_preserves_existing_file_and_rejects_inline_config(self):
+        project = self.temp / "ExistingExports"
+        project.mkdir()
+        source = project / "exports.json"
+        data = '[{"name":"Save","path":"C:/Save"}]'
+        source.write_text(data, encoding="utf-8")
+        command = ["init", str(project), "--app-id", "game.test"]
+        self.assertEqual(packer.main(command), 1)
+        self.assertEqual(source.read_text(encoding="utf-8"), data)
+        source.unlink()
+        self.assertEqual(packer.main(command), 0)
+        (project / "game/Game.exe").write_bytes(executable_bytes())
+        config = project / "pack.json"
+        options = json.loads(config.read_text(encoding="utf-8"))
+        options["exports"] = json.loads(data)
+        config.write_text(json.dumps(options), encoding="utf-8")
+        for exists in (True, False):
+            if not exists:
+                source.unlink()
+            with self.subTest(exists=exists), self.assertRaisesRegex(packer.PackError, "pack.json to exports.json"):
+                packer.validate_pack(project, "game.test")
 
     def test_compact_launch_command_and_target(self):
         game = self.root / "game"

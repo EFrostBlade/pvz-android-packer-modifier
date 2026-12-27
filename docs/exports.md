@@ -2,19 +2,19 @@
 
 [文档索引](README.md) · [项目配置](15-packager-quickstart.md) · [首次初始化与升级](initialization.md)
 
-在 `app/pack.json` 中添加可选的 `exports` 数组。配置至少一项后，加载页署名左侧会出现「文件管理」。省略此字段或写成 `[]`，入口和分隔线都会隐藏。
+在 [app/exports.json](../app/exports.json) 中填写一个 UTF-8 JSON 数组。配置至少一项后，加载页署名左侧会出现「文件管理」。省略此文件或写成 `[]`，入口和分隔线都会隐藏。
+
+**从旧配置迁移**　把 `pack.json` 中 `exports` 的数组值（含方括号）移到同目录的 `exports.json`，再从 `pack.json` 删除整个 `exports` 字段。使用自定义构建脚本时，记得将新文件一同复制到打包目录。
 
 ## 选择开放范围
 
 下面是杂交版示例，其他改版请按游戏实际写入位置调整。只想开放存档时删掉第二项即可。
 
 ```json
-{
-  "exports": [
-    { "name": "存档目录", "path": "C:/ProgramData/PopCap Games/PlantsVsZombies/pvzHE/yourdata" },
-    { "name": "游戏目录", "path": "D:/PvZ", "info": "更新应用将重置游戏目录" }
-  ]
-}
+[
+  { "name": "存档目录", "path": "C:/ProgramData/PopCap Games/PlantsVsZombies/pvzHE/yourdata" },
+  { "name": "游戏目录", "path": "D:/PvZ", "info": "更新应用将重置游戏目录" }
+]
 ```
 
 - `name` 是列表显示名，最长 32 个字符。列表按数组顺序排列，最多 32 项。

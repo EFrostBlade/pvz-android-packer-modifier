@@ -28,7 +28,7 @@
 
 `exe` 只填实际游戏的文件名。需要先运行批处理或启动器时，另加可选字段 `"exec": "Launcher.exe"`，见[启动命令示例](docs/15-packager-quickstart.md#选择启动方式)。每款游戏请使用独立的安装 ID。
 
-仓库中的图标、注册表、控件和小贴士是杂交版示例。换游戏时，请换掉或移除 `icon.ico`，按需修改其余配置。将 `registry.json` 和 `tips.json` 写成 `[]` 可清空预设，`controls.json` 写成 `{}` 可隐藏屏幕按钮。默认支持单指轻点、拖拽和双指上下滚动。
+仓库中的图标、注册表、控件、开放目录和小贴士是杂交版示例。换游戏时，请换掉或移除 `icon.ico`，按需修改其余配置。将 `registry.json`、`exports.json` 或 `tips.json` 写成 `[]` 可分别清空对应预设。`controls.json` 写成 `{}` 可隐藏屏幕按钮。默认支持单指轻点、拖拽和双指上下滚动。
 
 <a name="4-校验并打包"></a>
 
@@ -51,7 +51,7 @@ python scripts/pack-game.py
 | <a name="在加载页显示小贴士"></a>在加载页随机显示一句提示，调整出现概率 | [tips.json](docs/15-packager-quickstart.md#加载小贴士) |
 | <a name="3-选择屏幕控件"></a><a name="自定义游戏快捷键"></a>设置键盘、鼠标、输入法、WASD 或自定义按钮 | [controls.json 完整指南](docs/controls.md) · [键鼠映射表](docs/controls-bind.md) |
 | 预置存档、覆盖 C 盘文件、写入注册表 | [首次初始化与升级](docs/initialization.md) |
-| 在加载页开放文件管理，让玩家导入、导出存档或游戏资源 | [配置 `exports`](docs/exports.md) |
+| 在加载页开放文件管理，让玩家导入、导出存档或游戏资源 | [exports.json](docs/exports.md) |
 | 设置版本号、签名、生成 Release APK | [构建与发布](docs/release.md) |
 | 排查黑屏、中文缺字、画面裁切或 3D 方向 | [兼容性与运行配置](docs/compatibility.md) |
 | <a name="在手机浏览器中打开网页"></a>从游戏调用手机浏览器打开网页 | [网页跳转](docs/02-boot-flow.md#从游戏打开网页) |

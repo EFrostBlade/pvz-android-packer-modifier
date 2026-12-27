@@ -4,6 +4,7 @@
 !/app/icon.ico
 !/app/registry.json
 !/app/controls.json
+!/app/exports.json
 !/app/tips.json
 !/app/icons/
 /app/icons/*

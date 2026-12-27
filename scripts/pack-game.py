@@ -226,12 +226,17 @@ def load_definition(root, name):
             raise PackError(f"{name}: {exc}") from exc
 
 
-def load_tips(root):
-    if not any(name_key(p.name) == "tips.json" for p in root.iterdir()):
+def load_optional_array(root, name):
+    if not any(name_key(p.name) == name for p in root.iterdir()):
         return []
-    tips = load_definition(root, "tips.json")
-    if not isinstance(tips, list):
-        raise PackError("tips.json must be an array of strings")
+    values = load_definition(root, name)
+    if not isinstance(values, list):
+        raise PackError(f"{name} must be an array")
+    return values
+
+
+def load_tips(root):
+    tips = load_optional_array(root, "tips.json")
     for i, tip in enumerate(tips):
         safe_text(tip.replace("\n", " ") if isinstance(tip, str) else tip, f"tips.json[{i}]")
     # Each array position has one vote. Preserve duplicates and their order.
@@ -550,29 +555,30 @@ def compact_launch(config):
 
 def export_directories(values, cwd):
     """Keep display order even though the internal manifest sorts object keys."""
-    if not isinstance(values, list) or len(values) > 32:
-        raise PackError("exports must be an array of at most 32 named directories")
+    if len(values) > 32:
+        raise PackError("exports.json supports at most 32 named directories")
     game = tuple(map(name_key, cwd))
     result, names, paths = [], set(), []
     for i, entry in enumerate(values):
-        closed_object(entry, f"exports[{i}]", ("name", "path"), ("info",))
+        loc = f"exports.json[{i}]"
+        closed_object(entry, loc, ("name", "path"), ("info",))
         label, value = entry["name"], entry["path"]
-        if safe_text(label, "exports") != label.strip() or len(label) > 32 or name_key(label) in names:
-            raise PackError(f"invalid or duplicate exports label: {label!r}")
+        if safe_text(label, f"{loc}.name") != label.strip() or len(label) > 32 or name_key(label) in names:
+            raise PackError(f"{loc}: invalid or duplicate name: {label!r}")
         names.add(name_key(label))
-        path = safe_text(value, f"exports.{label}").replace("\\", "/")
+        path = safe_text(value, f"{loc}.path").replace("\\", "/")
         if not re.match("^[CcDd]:/.", path):
-            raise PackError(f"exports.{label} requires a directory below C:/ or D:/")
-        parts = (path[0].upper(), *relative_parts(path[3:].removesuffix("/"), f"exports.{label}"))
+            raise PackError(f"{loc}.path requires a directory below C:/ or D:/")
+        parts = (path[0].upper(), *relative_parts(path[3:].removesuffix("/"), f"{loc}.path"))
         key = tuple(map(name_key, parts))
         if (key[:2] == ("c", "windows") or (key[0] == "d" and key[:len(game)] != game)
                 or len(parts) > 65 or any(key[:len(p)] == p or p[:len(key)] == key for p in paths)):
-            raise PackError(f"exports.{label}: system, overlapping or out-of-game directory")
+            raise PackError(f"{loc}.path: system, overlapping or out-of-game directory")
         paths.append(key)
         directory = {"name": label, "path": "/".join(parts)}
         info = entry.get("info", "")
         if not isinstance(info, str) or info.strip():
-            directory["info"] = safe_text(info, f"exports[{i}].info").strip()
+            directory["info"] = safe_text(info, f"{loc}.info").strip()
         result.append(directory)
     return result
 
@@ -586,8 +592,10 @@ def project_config(root, control_icons):
             raise PackError("schemaVersion must be 1")
         return config
 
+    if isinstance(config, dict) and "exports" in config:
+        raise PackError("Move the exports array from pack.json to exports.json and remove the exports key from pack.json")
     closed_object(config, "pack.json", ("id", "name", "exe"),
-                  ("exec", "shortName", "packId", "version", "versionCode", "icon", "cwd", "preset", "box64", "screenSize", "presentFlipInvert", "exports"))
+                  ("exec", "shortName", "packId", "version", "versionCode", "icon", "cwd", "preset", "box64", "screenSize", "presentFlipInvert"))
     package = safe_text(config["id"], "id")
     app = {key: config[key] for key in ("id", "name", "shortName", "icon", "versionCode") if key in config}
     if "version" in config:
@@ -608,7 +616,7 @@ def project_config(root, control_icons):
         "runtime": runtime,
         "registry": load_definition(root, "registry.json"),
         "controls": controls_config(load_definition(root, "controls.json"), root, control_icons),
-        "exports": config.get("exports", []),
+        "exports": load_optional_array(root, "exports.json"),
     }
 
 
@@ -696,7 +704,7 @@ def validate_pack(root, expected_app_id=APP_ID, *, version=None, version_code=No
         for entry in exports:
             path = tuple(map(name_key, entry["path"].split("/")))
             if any(path[:i] in file_index for i in range(2, len(path) + 1)):
-                raise PackError(f"exports must point to directories: {entry['path']}")
+                raise PackError(f"exports.json must point to directories: {entry['path']}")
         if exports:
             metadata["exports"] = exports
     if overlays:
@@ -1073,7 +1081,7 @@ def init_pack(argv):
     if any(name_key(p.name) == "pack.json" for p in root.iterdir()):
         raise PackError("pack.json already exists")
     compact = args.layout == "app"
-    if compact and any(name_key(p.name) in {"registry.json", "controls.json", "tips.json", "game", "overlay", "c", "d"}
+    if compact and any(name_key(p.name) in {"registry.json", "controls.json", "exports.json", "tips.json", "game", "overlay", "c", "d"}
                        for p in root.iterdir()):
         raise PackError("app inputs already exist, refusing to replace them")
     files = {} if compact else scan_drives(root)[0]
@@ -1089,9 +1097,9 @@ def init_pack(argv):
         config = {"name": name, "id": package, "version": "1.0.0", "exe": exe}
         (root / "game").mkdir()
         (root / "overlay").mkdir()
-        (root / "registry.json").write_text("[]\n", encoding="utf-8")
+        for filename in ("registry.json", "exports.json", "tips.json"):
+            (root / filename).write_text("[]\n", encoding="utf-8")
         (root / "controls.json").write_text(json.dumps(DEFAULT_CONTROLS, indent=2) + "\n", encoding="utf-8")
-        (root / "tips.json").write_text("[]\n", encoding="utf-8")
     else:
         config = {"schemaVersion": 1, "packId": pack_id,
                   "app": {"id": package, "name": name, "versionName": "1.0.0"},
