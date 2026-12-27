@@ -224,12 +224,12 @@ def load_definition(root, name):
 
 
 def controls_config(values):
-    closed_object(values, "controls.json", (), DEFAULT_CONTROLS)
+    closed_object(values, "controls.json", (), (*DEFAULT_CONTROLS, "sun321"))
     for key, value in values.items():
         if type(value) is not bool:
             raise PackError(f"controls.json: {key} must be a boolean")
     # Missing controls are off. The pad and its toggle are independent.
-    return {key: values.get(key, False) for key in DEFAULT_CONTROLS}
+    return {**dict.fromkeys(DEFAULT_CONTROLS, False), **values}
 
 
 def registry_entries(rows):
@@ -664,9 +664,13 @@ def stage_pack(pack, generated):
     icons.mkdir(parents=True)
     label = android_string(app["name"])
     launcher = android_string(app.get("shortName", app["name"]))
+    credit = ""
+    if document.get("controls", {}).get("sun321"):
+        credit = '    <string name="packaged_author_credit" translatable="false">打包器作者：七弦UwU\\n修改器作者:FrostBlade</string>\n'
     branding = (f'<resources>\n'
                 f'    <string name="pack_app_name" translatable="false">{label}</string>\n'
                 f'    <string name="pack_launcher_name" translatable="false">{launcher}</string>\n'
+                f'{credit}'
                 f'</resources>\n')
     (values / "pack_branding.xml").write_bytes(branding.encode("utf-8"))
     if pack.icon is not None:

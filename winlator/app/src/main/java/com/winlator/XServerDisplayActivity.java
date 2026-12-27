@@ -150,6 +150,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void onStartupComplete() {
         if (closing || startup == null) return;
         logTime("show game surface");
+        gameControls.onGameReady();
         com.pvzhe.hybrid.BootActivity.onGameWindowReady(this);
         closeStartupUi();
     }
@@ -742,6 +743,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());
         }
 
+        gameControls.prepareModifier(envVars);
         prepareScene();
         XEnvironment environment = new XEnvironment(this, rootFS);
         if (!packagedSession) this.environment = environment;

@@ -13,6 +13,7 @@ import android.widget.TextView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.winlator.core.EnvVars;
 import com.winlator.widget.TouchpadView;
 import com.winlator.xserver.XServer;
 
@@ -28,6 +29,7 @@ public final class GameControls {
     private final XServer server;
     private final TouchpadView touchpad;
     private final RenderModeBadge fps = new RenderModeBadge();
+    private ModifierPanel modifier;
     private WasdPad pad;
     private GameKeyboard keyboard;
     private GameMouse mouse;
@@ -74,6 +76,9 @@ public final class GameControls {
         }
         if (column.getChildCount() > 0) {
             root.addView(column, placement(Gravity.TOP | Gravity.RIGHT, 10));
+        }
+        if (config.optBoolean("sun321")) {
+            modifier = new ModifierPanel(activity, root, column, this::closePanel);
         }
 
         padEnabled = config.optBoolean("wasd");
@@ -130,7 +135,7 @@ public final class GameControls {
     }
 
     public void onWindowInsets(WindowInsets insets) {
-        if ((keyboard == null && mouse == null && pad == null) || insets == null) return;
+        if ((keyboard == null && mouse == null && pad == null && modifier == null) || insets == null) return;
         Insets safe = WindowInsetsCompat.toWindowInsetsCompat(insets, root).getInsets(
                 WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.systemGestures()
                         | WindowInsetsCompat.Type.navigationBars());
@@ -138,6 +143,7 @@ public final class GameControls {
         int side = dp(8) + Math.max(safe.left, safe.right);
         int padSide = Math.max(dp(20), side);
         int bottom = Math.max(dp(20), safe.bottom + dp(8));
+        if (modifier != null) modifier.setInsets(safe);
         updateMargins(mouse, padSide, bottom);
         updateMargins(pad, padSide, bottom);
         updateMargins(keyboard, side, dp(8));
@@ -154,6 +160,7 @@ public final class GameControls {
 
     private void toggleKeyboard() {
         if (closeKeyboard()) return;
+        if (modifier != null) modifier.collapse();
         closeMouse();
         if (keyboard == null) {
             keyboard = new GameKeyboard(activity, server);
@@ -188,6 +195,7 @@ public final class GameControls {
 
     private void toggleMouse() {
         if (closeMouse()) return;
+        if (modifier != null) modifier.collapse();
         closeKeyboard();
         if (mouse == null) {
             mouse = new GameMouse(activity, server);
@@ -211,7 +219,15 @@ public final class GameControls {
     }
 
     public boolean closePanel() {
-        return closeKeyboard() || closeMouse();
+        return (modifier != null && modifier.collapse()) || closeKeyboard() || closeMouse();
+    }
+
+    public void prepareModifier(EnvVars env) {
+        if (modifier != null) modifier.start(env);
+    }
+
+    public void onGameReady() {
+        if (modifier != null) modifier.onGameReady();
     }
 
     public void releaseAll() {
@@ -222,6 +238,7 @@ public final class GameControls {
 
     public void destroy() {
         releaseAll();
+        if (modifier != null) modifier.destroy();
         fps.stop();
     }
 }
