@@ -1,11 +1,14 @@
 # 02 · 启动链路与改造点
 
-> 路径均相对于仓库根 `pvzhe-for-android/`。
-> Android 工程根 = `winlator/`，模块目录 = `winlator/app/`。
+[文档索引](README.md) · [启动方式](15-packager-quickstart.md#选择启动方式) · [运行配置](compatibility.md)
+
+路径均相对于仓库根目录。Android 工程位于 `winlator/`，应用模块位于 `winlator/app/`。
 
 ## 当前打包版的启动与恢复
 
 入口是 `com.pvzhe.hybrid.BootActivity`。准备好容器后，它将 EXE、工作目录、APK 路径和控件配置传给 `XServerDisplayActivity`。以下等待时间从显示页进入前台起算，不包含首次解包。
+
+配置[文件管理](exports.md)后，玩家可以在执行游戏命令前选择另一条路径。部署过程中点选会先完成部署，然后直接进入文件管理。若 Wine 已在启动，`pack-launch.exe` 在创建进程前通过本次启动专用的临时文件请求许可。Android 主线程先隐藏入口，再回复启动或取消。启动助手收到取消信号后退出，管理器等待 Wine 释放容器才允许访问文件。缺少许可或超时时禁止执行游戏命令。文件管理关闭后退出当前任务。
 
 - 打包版按 Wine 窗口的 `WM_CLASS` 与目标 EXE 文件名匹配，忽略大小写。首个匹配的可渲染窗口映射后，开始采样游戏画面。游戏窗口仍为黑屏时保留加载页。检测到可见画面后，停止采样，进度条和百分比从当前值平滑走到 100%（约 500 毫秒），停留约 100 毫秒后移除加载页。
 - 连续在前台等 60 秒仍未检测到游戏画面，可以继续等或退出。切到后台暂停动画，回到前台后继续。等待超时从回到前台时重新计时，检测到画面时自动收起提示。
@@ -21,11 +24,11 @@ ShellExecuteW(nullptr, L"open", L"https://example.com/releases?v=1#latest",
               nullptr, nullptr, SW_SHOWNORMAL);
 ```
 
-Wine 将请求交给 `winhandler.exe /url`。打包版通过 Android 的 `ACTION_VIEW` 打开网址，优先使用默认浏览器。未选定浏览器时由系统处理。返回方式取决于浏览器，也可以从最近任务切回游戏。
+打包版将 Wine 容器中默认的 HTTP 和 HTTPS 打开命令指向 `winhandler.exe /url`，避免内置 `winebrowser.exe` 转发部分短链接时丢失请求。已有容器会在升级后首次启动时更新默认关联，保留自行指定的处理程序。Android 通过 `ACTION_VIEW` 打开网址，优先使用默认浏览器。未选定浏览器时由系统处理。返回方式取决于浏览器，也可以从最近任务切回游戏。
 
 - 仅转发 HTTP 和 HTTPS 网页。不会将本地文件、自定义协议或 Android Intent 链接交给外部应用。
 - 游戏自己发出的网络请求、内嵌网页和直接启动指定浏览器 EXE 的操作不经过这条通道。打包器不检测版本，也不代替游戏下载安装更新。
-- 手动验证时，可用 `scripts/pack-smoke/make-demo.py` 的 `--browser` 选项生成 32 位测试程序。将生成的 `D/离线 演示/启动测试.exe` 复制为独立测试项目的 `game/Probe.exe`，将 `exe` 设为 `Probe.exe`。点击确定后检查手机浏览器收到的地址和切回后的窗口。测试域名 `example.invalid` 无需能访问。
+- 手动验证时，可用 `scripts/pack-smoke/make-demo.py` 的 `--browser` 选项生成 32 位测试程序。将生成的 `D/离线 演示/启动测试.exe` 复制为独立测试项目的 `game/Probe.exe`，将 `exe` 设为 `Probe.exe`。分别启动两次，选「是」测试 22 字节短链接，选「否」测试带查询参数和片段的长链接。检查手机浏览器收到的地址和切回后的窗口，测试域名无需能访问。
 
 ## 早期设计参考
 

@@ -24,6 +24,7 @@ public final class GameStartup {
     private final SurfaceView game;
     private final View cover;
     private final StartupProgress progress;
+    public final LaunchChoice choice;
     private final Runnable firstFrame, ready;
     private volatile Handler reader;
     private final Runnable tick = this::updateProgress;
@@ -33,19 +34,20 @@ public final class GameStartup {
     private boolean mapped, resumed, closed;
 
     public GameStartup(Activity activity, FrameLayout parent, SurfaceView game,
-                       Runnable firstFrame, Runnable ready) {
+                       Runnable firstFrame, Runnable ready, android.os.Bundle state) {
         this.parent = parent;
         this.game = game;
         this.firstFrame = firstFrame;
         this.ready = ready;
         cover = activity.getLayoutInflater().inflate(R.layout.activity_boot, parent, false);
-        BootActivity.bindBrand(activity, cover);
+        BootActivity.bindBrand(activity, cover, activity.getIntent().getStringExtra(BootActivity.EXTRA_LOADING_TIP));
         cover.setClickable(true);
         cover.setElevation(12 * activity.getResources().getDisplayMetrics().density);
         ((TextView) cover.findViewById(R.id.boot_status)).setText(R.string.packaged_game_loading);
         progress = new StartupProgress(cover);
         progress.loading(0);
         parent.addView(cover);
+        choice = new LaunchChoice(activity, cover, state);
     }
 
     // Wine uses the executable basename as the first WM_CLASS string. X11 STRING
@@ -119,6 +121,7 @@ public final class GameStartup {
     public void close() {
         if (closed) return;
         closed = true;
+        choice.close();
         pause();
         parent.removeView(cover);
     }

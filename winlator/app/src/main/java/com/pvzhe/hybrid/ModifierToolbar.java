@@ -20,7 +20,7 @@ final class ModifierToolbar extends LinearLayout {
     final TextView menu, pause, speed, shortcut;
     private final TextView fold;
     private final FrameLayout root;
-    private final LinearLayout column;
+    private final java.util.List<android.view.View> tools;
     private final SharedPreferences prefs;
     private final int slop;
     private Insets safe = Insets.NONE;
@@ -28,10 +28,10 @@ final class ModifierToolbar extends LinearLayout {
     private float downX, downY, startX, startY;
     private float horizontal, vertical;
 
-    ModifierToolbar(Activity activity, FrameLayout root, LinearLayout column, SharedPreferences prefs) {
+    ModifierToolbar(Activity activity, FrameLayout root, java.util.List<android.view.View> tools, SharedPreferences prefs) {
         super(activity);
         this.root = root;
-        this.column = column;
+        this.tools = tools;
         this.prefs = prefs;
         slop = ViewConfiguration.get(activity).getScaledTouchSlop();
         setElevation(dp(5));
@@ -155,7 +155,14 @@ final class ModifierToolbar extends LinearLayout {
         if (dragging || getWidth() == 0) return;
         float x = prefs.getBoolean("snap", true) ? (horizontal < .5f ? 0f : 1f) : horizontal;
         setX(safe.left + roomX() * x);
-        setY(vertical < 0 ? Math.min(safe.top + roomY(), Math.max(safe.top, column.getBottom() + dp(8)))
+        float bottom = 0;
+        if (vertical < 0) {
+            for (android.view.View tool : tools) {
+                if (tool.getVisibility() == VISIBLE && tool.getScaleY() > 0)
+                    bottom = Math.max(bottom, tool.getY() + tool.getHeight() * tool.getScaleY());
+            }
+        }
+        setY(vertical < 0 ? Math.min(safe.top + roomY(), Math.max(safe.top, bottom + dp(8)))
                 : safe.top + roomY() * vertical);
     }
 

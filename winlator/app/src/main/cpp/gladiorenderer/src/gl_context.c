@@ -264,14 +264,14 @@ static void swapDisplayBuffers(GLContext* context, int drawableId) {
     if (framebuffer != drawFramebuffer) GLFramebuffer_bind(GL_FRAMEBUFFER, drawFramebuffer);
 
     JMethods* jmethods = &context->jmethods;
-    // WineD3D can also end a 3D frame with a blit. Only a blit without geometry
-    // indicates the software path. A repeated swap keeps the previous orientation.
-    if (currentRenderer->frameDrewGeometry || currentRenderer->frameBlittedColor)
-        currentRenderer->lastFrameGeometry = currentRenderer->frameDrewGeometry;
-    currentRenderer->frameDrewGeometry = currentRenderer->frameBlittedColor = false;
+    // glCopyTexImage2D in updateWindowContent reads the READ binding after
+    // the rebind above. It can be either side of Wine's final color blit.
+    GLuint readFramebuffer = currentRenderer->clientState.framebuffer[indexOfGLTarget(GL_READ_FRAMEBUFFER)];
+    bool flipY = presentFlipY(&currentRenderer->presentation, readFramebuffer,
+            scene_take_software_present(currentRenderer->displaySize[0], currentRenderer->displaySize[1]));
     bool result = (*jmethods->env)->CallBooleanMethod(jmethods->env, jmethods->obj,
             jmethods->updateWindowContent, drawableId, currentRenderer->displaySize[0],
-            currentRenderer->displaySize[1], currentRenderer->lastFrameGeometry ? JNI_TRUE : JNI_FALSE);
+            currentRenderer->displaySize[1], flipY ? JNI_TRUE : JNI_FALSE);
     if (result) {
         GLTexture* texture = GLTexture_getBound(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, texture ? texture->id : 0);
@@ -324,7 +324,7 @@ static void* requestHandlerThread(void* param) {
     GLContext* context = param;
     bgraPackEnabled = context->enableBgraPack;
     loadJMethods(&context->jmethods);
-    short requestCode;
+    short requestCode = 0;
     unsigned long long lastSwapNanos = 0;
     int lastSwapDrawable = 0;
     PerfRequestThread perfThread = {.thread = pthread_self()};
@@ -339,7 +339,7 @@ static void* requestHandlerThread(void* param) {
     while (context->running) {
         int recvPerfOn = glPerfEnabled();
         unsigned long long recvStart = recvPerfOn ? nowNanos() : 0;
-        bool received = gl_recv(context->serverRing, &requestCode, &context->inputBuffer);
+        bool received = gl_recv(context->serverRing, &requestCode, &context->inputBuffer, requestCode);
         unsigned long long recvEnd = recvPerfOn ? nowNanos() : 0;
         if (recvPerfOn) {
             __atomic_fetch_add(&g_recvCount, 1, __ATOMIC_RELAXED);
@@ -423,7 +423,7 @@ static void* requestHandlerThread(void* param) {
                     requestCode == REQUEST_CODE_GL_DRAW_RANGE_ELEMENTS ||
                     requestCode == REQUEST_CODE_GL_DRAW_RANGE_ELEMENTS_BASE_VERTEX ||
                     requestCode == REQUEST_CODE_GL_MULTI_DRAW_ELEMENTS_BASE_VERTEX) {
-                    currentRenderer->frameDrewGeometry = true;
+                    currentRenderer->presentation.drewGeometry = true;
                 }
                 if (requestCode >= REQUEST_CODE_GL_DSA_START && requestCode < REQUEST_CODE_GL_CALL_START) {
                     handleDSARequest(context, requestCode);

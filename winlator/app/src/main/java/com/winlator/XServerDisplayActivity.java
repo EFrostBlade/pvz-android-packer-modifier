@@ -16,10 +16,8 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Spinner;
 
@@ -118,6 +116,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private boolean packagedSession;
     private boolean waitingForWindow;
     private com.pvzhe.hybrid.GameStartup startup;
+    private com.pvzhe.hybrid.LaunchChoice launchChoice;
     private boolean resumed;
     private volatile boolean closing;
     private PreloaderDialog preloaderDialog;
@@ -382,7 +381,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
         });
 
-        setupUI();
+        setupUI(savedInstanceState);
         measureGameWindowLater();
         if (container != null) {
             com.pvzhe.hybrid.Probe.setRegistryFile(new File(container.getRootDir(), ".wine/user.reg"));
@@ -405,6 +404,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     changeWineAudioDriver();
                 }
                 if (closing) return;
+                if (launchChoice != null && launchChoice.filesSelected()) {
+                    runOnUiThread(this::finishGuest);
+                    return;
+                }
                 logTime("step: setupXEnvironment");
                 setupXEnvironment();
                 logTime("step: setupXEnvironment done");
@@ -501,6 +504,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (launchChoice != null) launchChoice.save(state);
+    }
+
+    @Override
     protected void onDestroy() {
         if (packagedSession && isFinishing()) com.pvzhe.hybrid.GameSession.clearBackground(this);
         if (gameControls != null) gameControls.destroy();
@@ -532,7 +541,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         switch (item.getItemId()) {
             case R.id.menu_item_keyboard:
                 drawerLayout.closeDrawers();
-                drawerLayout.postDelayed(this::showTextInputDialog, 250);
+                drawerLayout.postDelayed(() -> com.pvzhe.hybrid.GameTextInput.show(this, xServer), 250);
                 break;
             case R.id.menu_item_input_controls:
                 showInputControlsDialog();
@@ -607,6 +616,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         return preferences;
     }
 
+    private void finishGuest() {
+        if (closing || isFinishing() || isDestroyed()) return;
+        if (launchChoice != null && launchChoice.filesSelected()) {
+            closing = true;
+            cancelStartupTimeout();
+            launchChoice.open(container.id);
+        } else exit();
+    }
+
     private void exit() {
         if (closing || isFinishing()) return;
         closing = true;
@@ -669,9 +687,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         boolean openAndroidBrowserFromWine = preferences.getBoolean("open_android_browser_from_wine", true);
-        String openAndroidBrowserFromWineStr = openAndroidBrowserFromWine ? "t" : "f";
+        // Old packaged prefixes only set WineBrowser/Browsers. Upgrade them once.
+        String openAndroidBrowserFromWineStr = openAndroidBrowserFromWine ? (packagedSession ? "web-v2" : "t") : "f";
         if (!openAndroidBrowserFromWineStr.equals(container.getExtra("openAndroidBrowserFromWine")) || wineprefixWasUpdated) {
             WineUtils.changeBrowsersRegistryKey(container, openAndroidBrowserFromWine);
+            if (packagedSession) WineUtils.configurePackagedWebLinks(container, openAndroidBrowserFromWine);
             container.putExtra("openAndroidBrowserFromWine", openAndroidBrowserFromWineStr);
             containerDataChanged = true;
         }
@@ -707,7 +727,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         logTime("GLES scene unavailable, using Wine atlas");
     }
 
-    private void setupXEnvironment() {
+    private void setupXEnvironment() throws java.io.IOException {
         String rootPath = rootFS.getRootDir().getPath();
         envVars.put("MESA_DEBUG", "silent");
         envVars.put("MESA_NO_ERROR", "1");
@@ -758,6 +778,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.put("ANDROID_ASERVER_USE_SHM", ALSAClient.USE_SHARED_MEMORY ? "true" : "false");
 
             ALSAClient.Options options = ALSAClient.Options.fromKeyValueSet(audioDriverConfig);
+            options.primePlayback = packagedSession;
             environment.addComponent(new ALSAServerComponent(UnixSocketConfig.create(rootPath, UnixSocketConfig.ALSA_SERVER_PATH), options, packagedSession));
         }
         else if (audioDriver.equals(AudioDrivers.PULSEAUDIO)) {
@@ -784,10 +805,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             environment.addComponent(new VirGLRendererComponent(xServer, UnixSocketConfig.create(rootPath, UnixSocketConfig.VIRGL_SERVER_PATH)));
         }
 
+        if (launchChoice != null) {
+            String gate = launchChoice.prepare(rootFS.getTmpDir());
+            if (gate != null) envVars.put("PVZ_LAUNCH_GATE", gate);
+        }
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback(status -> {
             logTime("guest launcher exited status=" + status);
-            runOnUiThread(this::exit);
+            runOnUiThread(this::finishGuest);
         });
         environment.addComponent(guestProgramLauncherComponent);
 
@@ -833,43 +858,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         wincomponents = null;
     }
 
-    /**
-     * 文字输入入口：半透明浮动「输入法」按钮 → 弹出独立的输入面板 → 逐字注入游戏。
-     *
-     * 不把输入法直接挂到游戏窗口上，是因为一加/讯飞在被判定为「安全输入」时会给
-     * 整个窗口打码（整屏变黑）。独立面板里系统输入法工作完全正常，中文也没问题。
-     */
-    private void showTextInputDialog() {
-        final EditText input = new EditText(this);
-        input.setHint("输入要发送到游戏的文字");
-        input.setSingleLine(false);
-        input.setMinLines(1);
-        input.setMaxLines(3);
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-        int pad = (int)(16 * getResources().getDisplayMetrics().density);
-        input.setPadding(pad, pad, pad, pad);
-
-        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("发送文字到游戏")
-                .setView(input)
-                .setPositiveButton("发送", (d, w) ->
-                        com.pvzhe.hybrid.GameTextInput.type(xServer, input.getText().toString()))
-                .setNeutralButton("发送并回车", (d, w) -> {
-                    com.pvzhe.hybrid.GameTextInput.type(xServer, input.getText().toString());
-                    com.pvzhe.hybrid.GameTextInput.pressEnter(xServer);
-                })
-                .setNegativeButton("取消", null)
-                .create();
-
-        dialog.setOnShowListener(d -> {
-            input.requestFocus();
-            InputMethodManager imm = (InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null) imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-        });
-        dialog.show();
-    }
-
-    private void setupUI() {
+    private void setupUI(Bundle state) {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
         xServerView = new XServerView(this, xServer);
         final GLRenderer renderer = xServerView.getRenderer();
@@ -886,6 +875,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
         capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
         touchpadView = new TouchpadView(this, xServer, capturePointerOnExternalMouse);
+        touchpadView.setDragByDefault(packagedSession);
         touchpadView.setSensitivity(globalCursorSpeed);
         // PvZ 是纯点击的 2D 游戏：手指落点必须就是鼠标落点（绝对映射），
         // 默认的「相对移动 + 点光标所在处」在手机上等于点不到东西。
@@ -903,7 +893,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         rootView.addView(inputControlsView);
 
         gameControls = new com.pvzhe.hybrid.GameControls(this, rootView, xServer, touchpadView,
-                getIntent().getStringExtra("controls_json"), this::showTextInputDialog);
+                getIntent().getStringExtra("controls_json"));
 
         if (container != null && container.getHUDMode() != FrameRating.Mode.DISABLED.ordinal()) {
             frameRating = new FrameRating(this);
@@ -923,7 +913,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
         if (packagedSession) {
             startup = new com.pvzhe.hybrid.GameStartup(this, rootView, xServerView,
-                    this::cancelStartupTimeout, this::onStartupComplete);
+                    this::cancelStartupTimeout, this::onStartupComplete, state);
+            launchChoice = startup.choice;
         }
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
     }
@@ -1032,7 +1023,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // graphics library independently of the player's Wine prefix.
         boolean classicGladio = GraphicsDrivers.GLADIO.equals(graphicsDriver[1])
                 && getIntent().getBooleanExtra("classic_gladio", false);
-        String classicSuffix = getIntent().getBooleanExtra("optimized_classic", false) ? "-pvz2" : "-pvz1";
+        String classicSuffix = getIntent().getBooleanExtra("optimized_classic", false) ? "-pvz3" : "-pvz1";
         String glVersion = classicGladio ? DefaultVersion.GLADIO + classicSuffix : DefaultVersion.valueOf(graphicsDriver[1]);
         cacheId += "-"+graphicsDriver[1]+"-"+glVersion;
 

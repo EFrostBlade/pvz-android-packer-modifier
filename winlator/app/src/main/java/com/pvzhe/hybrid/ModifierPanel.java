@@ -80,12 +80,12 @@ final class ModifierPanel {
     private Insets safe = Insets.NONE;
     private boolean busy;
 
-    ModifierPanel(Activity activity, FrameLayout root, LinearLayout column, Runnable closeOthers) {
+    ModifierPanel(Activity activity, FrameLayout root, java.util.List<android.view.View> tools, Runnable closeOthers) {
         this.activity = activity;
         this.root = root;
         prefs = activity.getSharedPreferences("modifier321", Activity.MODE_PRIVATE);
         shortcut = prefs.getInt("shortcut", 0);
-        toolbar = new ModifierToolbar(activity, root, column, prefs);
+        toolbar = new ModifierToolbar(activity, root, tools, prefs);
         controls.add(toolbar.pause);
         controls.add(toolbar.speed);
         controls.add(toolbar.shortcut);

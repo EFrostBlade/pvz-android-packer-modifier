@@ -9,7 +9,7 @@ import struct
 PRESET = 'pvz-classic-optimized'
 RENDERER = 'pvz-classic-renderer'
 GLES = 'pvz-classic-gles'
-GLES_DLL = '16c2135cb13f90a4066260e9177e7fabfec5dd5ccce9f95727d38303e9a315fa'
+GLES_DLL = '8b8a7018d6b66d1d92150653b3b91e2a185aa50e783409050f3d3637f147db25'
 D3DIM700_DLL = '9b225c24cc7f53e350f654be35357601755dbf223a666aef4c76dbfc056f3ab0'
 RENDERER_DLL = 'ce96c500e71fdedc0d09b54e61935ea0bb9f7db5aee464c86325ed087ff80d54'
 ORIGINAL = 'dbb1251b225bb5079c0b24b71625d8901cf26dadbddbb2d8180bfb8be9cd9da4'
@@ -22,6 +22,7 @@ MODULES = Path(__file__).resolve().parent / 'native' / 'classic' / 'prebuilt'
 class PvZProfile:
     sha256: str
     screen_size: str | None
+    native_fullscreen: bool = False
 
 
 # Independent evidence for the canvas size: x86 push height / push width,
@@ -32,7 +33,8 @@ _PUSH = struct.Struct('<xIxI')
 _STACK = struct.Struct('<3xBI3xBI')
 _DIRECTDRAW = {b'ddraw.dll', b'directdrawcreate'}
 _PVZ = {b'lawnstrings.txt', b'popcap\\plantsvszombies'}
-_MARKERS = _DIRECTDRAW | _PVZ
+_FULLSCREEN = {b'popcap\\plantsvszombies', b'screenmode\0', b'no windowed mode\0'}
+_MARKERS = _DIRECTDRAW | _PVZ | _FULLSCREEN
 
 
 def _canvas(pushes, stores):
@@ -61,7 +63,7 @@ def detect_renderer(exe: Path) -> PvZProfile | None:
         for block in iter(lambda: stream.read(1024 * 1024), b''):
             digest.update(block)
             data = tail + block
-            if not (_DIRECTDRAW <= found and _PVZ & found):
+            if not _MARKERS <= found:
                 folded = data.lower()
                 found.update(m for m in _MARKERS if m in folded)
             # Count each instruction pair only in the block where it ends.
@@ -74,7 +76,7 @@ def detect_renderer(exe: Path) -> PvZProfile | None:
                     stores[w, h] += 1
             tail = data[-overlap:]
     if _DIRECTDRAW <= found and _PVZ & found:
-        return PvZProfile(digest.hexdigest(), _canvas(pushes, stores))
+        return PvZProfile(digest.hexdigest(), _canvas(pushes, stores), _FULLSCREEN <= found)
     return None
 
 

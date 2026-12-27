@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#101418">
+    android:background="@color/game_surface">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -25,7 +25,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="植物大战僵尸 · 杂交版"
-            android:textColor="#F2F4F6"
+            android:textColor="@color/game_text"
             android:textSize="23sp"
             android:maxLines="1"
             android:ellipsize="end"
@@ -37,7 +37,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="v3.20.1"
-            android:textColor="#8A9199"
+            android:textColor="@color/game_muted"
             android:textSize="14sp" />
 
         <ProgressBar
@@ -46,8 +46,8 @@
             android:layout_width="280dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:progressTint="#83D9CA"
-            android:indeterminateTint="#83D9CA"
+            android:progressTint="@color/game_accent"
+            android:indeterminateTint="@color/game_accent"
             android:max="100"
             android:progress="0" />
 
@@ -63,7 +63,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:text="正在启动…"
-                android:textColor="#C1CBD2"
+                android:textColor="@color/game_secondary"
                 android:textSize="14sp" />
 
             <TextView
@@ -73,24 +73,68 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:fontFamily="monospace"
-                android:textColor="#83D9CA"
+                android:textColor="@color/game_accent"
                 android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/boot_tip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:maxWidth="440dp"
+            android:gravity="center"
+            android:textColor="@color/game_muted"
+            android:textSize="13sp"
+            android:lineSpacingExtra="2dp"
+            android:includeFontPadding="false"
+            android:maxLines="3"
+            android:ellipsize="end"
+            android:visibility="gone" />
+
     </LinearLayout>
 
-    <TextView
+    <LinearLayout
         android:id="@+id/boot_credit"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="22dp"
-        android:text="@string/packaged_author_credit"
-        android:includeFontPadding="false"
-        android:letterSpacing="0.04"
-        android:textColor="#819295"
-        android:textSize="11sp"
-        android:visibility="gone" />
+        android:layout_marginEnd="18dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/boot_exports"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/boot_manage"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:background="@null"
+                android:text="文件管理"
+                android:textColor="@color/boot_manage_text"
+                android:textSize="12sp" />
+            <View
+                android:layout_width="1dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="14dp"
+                android:background="#506B858A" />
+        </LinearLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:text="@string/packaged_author_credit"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.04"
+            android:textColor="#819295"
+            android:textSize="11sp" />
+    </LinearLayout>
 </FrameLayout>

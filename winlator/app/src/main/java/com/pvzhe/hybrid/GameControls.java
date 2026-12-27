@@ -1,24 +1,34 @@
 package com.pvzhe.hybrid;
 
 import android.app.Activity;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Rect;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.graphics.Insets;
+import androidx.core.view.DisplayCutoutCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.winlator.R;
 import com.winlator.core.EnvVars;
+import com.winlator.widget.MouseGesture.Mode;
 import com.winlator.widget.TouchpadView;
 import com.winlator.xserver.XServer;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -28,16 +38,22 @@ public final class GameControls {
     private final FrameLayout root;
     private final XServer server;
     private final TouchpadView touchpad;
+    private final ArrayList<View> tools = new ArrayList<>(4);
     private final RenderModeBadge fps = new RenderModeBadge();
+    private final CustomButtons buttons;
+    private View fpsView;
     private ModifierPanel modifier;
     private WasdPad pad;
     private GameKeyboard keyboard;
     private GameMouse mouse;
-    private TextView keyboardButton, mouseButton, padButton;
+    private View keyboardButton, padButton;
+    private LinearLayout mouseButton;
+    private ImageView mouseIcon;
+    private TextView mouseLabel;
     private boolean padEnabled;
 
     public GameControls(Activity activity, FrameLayout root, XServer server, TouchpadView touchpad,
-                        String json, Runnable input) {
+                        String json) {
         this.activity = activity;
         this.root = root;
         this.server = server;
@@ -50,37 +66,59 @@ public final class GameControls {
         }
 
         if (config.optBoolean("fps", json == null)) {
-            root.addView(fps.start(activity), placement(Gravity.TOP | Gravity.LEFT, 6));
+            fpsView = fps.start(activity);
+            root.addView(fpsView, placement(Gravity.TOP | Gravity.LEFT, 6));
         }
-
-        LinearLayout column = new LinearLayout(activity);
-        column.setOrientation(LinearLayout.VERTICAL);
         if (config.optBoolean("keyboard")) {
-            keyboardButton = button(column, "键盘", this::toggleKeyboard);
+            keyboardButton = iconButton(R.drawable.ic_game_keyboard, "显示虚拟键盘", this::toggleKeyboard);
         }
         if (config.optBoolean("mouse")) {
-            mouseButton = button(column, "鼠标", this::toggleMouse);
-            mouseButton.setContentDescription("显示鼠标按键");
+            mouseButton = new LinearLayout(activity);
+            mouseButton.setOrientation(LinearLayout.VERTICAL);
+            mouseButton.setGravity(Gravity.CENTER);
+            mouseIcon = new ImageView(activity);
+            mouseIcon.setImageResource(R.drawable.ic_game_mouse);
+            mouseLabel = new TextView(activity);
+            mouseLabel.setGravity(Gravity.CENTER);
+            mouseLabel.setIncludeFontPadding(false);
+            mouseLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            mouseLabel.setTextColor(0xff8de9ff);
+            mouseLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            mouseButton.addView(mouseIcon);
+            mouseButton.addView(mouseLabel);
+            addButton(mouseButton, "鼠标", () -> {
+                if (modifier != null) modifier.collapse();
+                closeKeyboard();
+                setMouseMode(touchpad.getMouseMode().next());
+            });
+            setMouseMode(Mode.DEFAULT);
         }
         if (config.optBoolean("input", json == null)) {
-            button(column, "输入法", () -> {
+            Button text = new Button(activity, null, 0);
+            text.setText("输入");
+            text.setGravity(Gravity.CENTER);
+            text.setIncludeFontPadding(false);
+            text.setTextColor(0xffffffff);
+            text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            addButton(text, "打开输入法", () -> {
                 closePanel();
-                input.run();
+                GameTextInput.show(activity, server);
             });
         }
         if (config.optBoolean("wasdSwitch")) {
-            padButton = button(column, "WASD", () -> {
+            padButton = iconButton(R.drawable.ic_game_wasd, "显示 WASD", () -> {
                 padEnabled = pad.getVisibility() != View.VISIBLE;
                 if (!closeKeyboard()) updatePad();
             });
         }
-        if (column.getChildCount() > 0) {
-            root.addView(column, placement(Gravity.TOP | Gravity.RIGHT, 10));
-        }
-        if (config.optBoolean("sun321")) {
-            modifier = new ModifierPanel(activity, root, column, this::closePanel);
-        }
+        JSONArray rows = config.optJSONArray("customs");
+        buttons = new CustomButtons(root, server, tools, rows != null ? rows : new JSONArray());
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) onWindowInsets(root.getRootWindowInsets());
+            buttons.layout(fpsView, pad, mouse, keyboard);
+        });
 
+        if (config.optBoolean("sun321")) modifier = new ModifierPanel(activity, root, tools, this::closePanel);
         padEnabled = config.optBoolean("wasd");
         if (padEnabled || padButton != null) {
             pad = new WasdPad(activity, server);
@@ -100,28 +138,25 @@ public final class GameControls {
         return lp;
     }
 
-    private TextView button(LinearLayout column, String label, Runnable action) {
-        TextView view = new TextView(activity);
-        view.setText(label);
-        view.setGravity(Gravity.CENTER);
-        view.setIncludeFontPadding(false);
-        view.setTextColor(0xffffffff);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        view.setOnClickListener(v -> action.run());
-        style(view, false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(58), dp(32));
-        if (column.getChildCount() > 0) lp.topMargin = dp(6);
-        column.addView(view, lp);
+    private View iconButton(int icon, String description, Runnable action) {
+        ImageButton view = new ImageButton(activity, null, 0);
+        view.setImageResource(icon);
+        view.setScaleType(ImageView.ScaleType.CENTER);
+        addButton(view, description, action);
         return view;
     }
 
-    private void style(TextView view, boolean active) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(16));
-        bg.setColor(active ? 0xdd135b78 : 0x87000000);
-        bg.setStroke(dp(1), active ? 0xff8de9ff : 0x66ffffff);
-        view.setBackground(bg);
-        view.setSelected(active);
+    private void addButton(View view, String description, Runnable action) {
+        // The ring is inset by 4 dp on each side. Keep the entire 48 dp target clickable.
+        view.setBackgroundResource(R.drawable.game_tool_button);
+        view.setContentDescription(description);
+        // A quick tap can still be in Android's pre-pressed state at ACTION_UP.
+        Runnable highlight = GameKey.releaseHighlight(view);
+        view.setOnClickListener(v -> {
+            highlight.run();
+            action.run();
+        });
+        tools.add(view);
     }
 
     private void updatePad() {
@@ -129,14 +164,16 @@ public final class GameControls {
         if (!padEnabled) pad.releaseAll();
         pad.setVisibility(padEnabled ? View.VISIBLE : View.GONE);
         if (padButton != null) {
-            style(padButton, padEnabled);
+            padButton.setSelected(padEnabled);
             padButton.setContentDescription(padEnabled ? "隐藏 WASD" : "显示 WASD");
         }
     }
 
     public void onWindowInsets(WindowInsets insets) {
-        if ((keyboard == null && mouse == null && pad == null && modifier == null) || insets == null) return;
-        Insets safe = WindowInsetsCompat.toWindowInsetsCompat(insets, root).getInsets(
+        if (insets == null) return;
+        WindowInsetsCompat window = WindowInsetsCompat.toWindowInsetsCompat(insets, root);
+        layoutButtons(window);
+        Insets safe = window.getInsets(
                 WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.systemGestures()
                         | WindowInsetsCompat.Type.navigationBars());
         // Keep the two bottom rows aligned and mirror the larger inset on rotation.
@@ -147,6 +184,26 @@ public final class GameControls {
         updateMargins(mouse, padSide, bottom);
         updateMargins(pad, padSide, bottom);
         updateMargins(keyboard, side, dp(8));
+    }
+
+    private void layoutButtons(WindowInsetsCompat window) {
+        Insets bars = window.getInsets(WindowInsetsCompat.Type.navigationBars());
+        Insets cutout = window.getInsets(WindowInsetsCompat.Type.displayCutout());
+        Rect hole = new Rect();
+        DisplayCutoutCompat display = window.getDisplayCutout();
+        if (display != null) {
+            // A camera on a long edge must not consume the entire letterbox bar.
+            // With missing or disjoint bounds fall back to the safe edge insets.
+            List<Rect> bounds = display.getBoundingRects();
+            if (bounds.size() == 1 && !bounds.get(0).isEmpty()) {
+                hole.set(bounds.get(0));
+                cutout = display.getWaterfallInsets();
+            }
+        }
+        int edge = Math.max(Math.max(bars.left, bars.right), Math.max(cutout.left, cutout.right));
+        int top = Math.max(bars.top, cutout.top);
+        int bottom = Math.max(bars.bottom, cutout.bottom);
+        buttons.setInsets(Insets.of(edge, top, edge, bottom), hole);
     }
 
     private void updateMargins(View panel, int side, int bottom) {
@@ -174,47 +231,54 @@ public final class GameControls {
             pad.releaseAll();
             pad.setVisibility(View.GONE);
             if (padButton != null) {
-                style(padButton, false);
+                padButton.setSelected(false);
                 padButton.setContentDescription("显示 WASD");
             }
         }
         onWindowInsets(root.getRootWindowInsets());
         keyboard.bringToFront();
         keyboard.setVisibility(View.VISIBLE);
-        style(keyboardButton, true);
+        keyboardButton.setSelected(true);
+        keyboardButton.setContentDescription("隐藏虚拟键盘");
     }
 
     private boolean closeKeyboard() {
         if (keyboard == null || keyboard.getVisibility() != View.VISIBLE) return false;
         keyboard.releaseAll();
         keyboard.setVisibility(View.GONE);
-        style(keyboardButton, false);
+        keyboardButton.setSelected(false);
+        keyboardButton.setContentDescription("显示虚拟键盘");
         updatePad();
         return true;
     }
 
-    private void toggleMouse() {
-        if (closeMouse()) return;
-        if (modifier != null) modifier.collapse();
-        closeKeyboard();
-        if (mouse == null) {
+    private void setMouseMode(Mode mode) {
+        boolean free = mode == Mode.FREE;
+        if (free && mouse == null) {
             mouse = new GameMouse(activity, server);
             root.addView(mouse, placement(Gravity.BOTTOM | Gravity.LEFT, 20));
             onWindowInsets(root.getRootWindowInsets());
         }
-        touchpad.setManualButtons(true);
-        mouse.setVisibility(View.VISIBLE);
-        style(mouseButton, true);
-        mouseButton.setContentDescription("隐藏鼠标按键");
+        if (mouse != null) {
+            if (!free) mouse.releaseAll();
+            mouse.setVisibility(free ? View.VISIBLE : View.GONE);
+        }
+        touchpad.setMouseMode(mode);
+        boolean compact = mode == Mode.SCROLL;
+        int size = dp(compact ? 20 : 28);
+        mouseIcon.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        if (compact) mouseIcon.setColorFilter(mouseLabel.getCurrentTextColor());
+        else mouseIcon.clearColorFilter();
+        mouseLabel.setVisibility(compact ? View.VISIBLE : View.GONE);
+        String name = compact ? "滑动" : free ? "自由" : "默认";
+        mouseLabel.setText(name);
+        mouseButton.setSelected(free);
+        mouseButton.setContentDescription("鼠标，" + name + "模式，点按切换");
     }
 
     private boolean closeMouse() {
-        if (mouse == null || mouse.getVisibility() != View.VISIBLE) return false;
-        mouse.releaseAll();
-        touchpad.setManualButtons(false);
-        mouse.setVisibility(View.GONE);
-        style(mouseButton, false);
-        mouseButton.setContentDescription("显示鼠标按键");
+        if (touchpad.getMouseMode() == Mode.DEFAULT) return false;
+        setMouseMode(Mode.DEFAULT);
         return true;
     }
 
@@ -231,6 +295,8 @@ public final class GameControls {
     }
 
     public void releaseAll() {
+        touchpad.cancelTouchGesture();
+        buttons.releaseAll();
         if (pad != null) pad.releaseAll();
         if (keyboard != null) keyboard.releaseAll();
         if (mouse != null) mouse.releaseAll();
