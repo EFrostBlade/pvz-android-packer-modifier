@@ -71,13 +71,30 @@ final class ExportTree {
         return Arrays.asList(files);
     }
 
-    long sizeOf(List<File> entries) throws IOException {
-        long total = 0;
+    static final class Details {
+        long bytes, modified;
+        int files, folders;
+    }
+
+    Details details(List<File> entries) throws IOException {
+        Details result = new Details();
+        summarize(entries, result, true);
+        return result;
+    }
+
+    private void summarize(List<File> entries, Details result, boolean selected) throws IOException {
         for (File file : entries) {
             check(file.toPath());
-            total += file.isDirectory() ? sizeOf(list(file)) : Files.size(file.toPath());
+            // Show the selected folder's timestamp, independent of its descendants.
+            if (selected) result.modified = Math.max(result.modified, file.lastModified());
+            if (file.isDirectory()) {
+                result.folders++;
+                summarize(list(file), result, false);
+            } else {
+                result.files++;
+                result.bytes += Files.size(file.toPath());
+            }
         }
-        return total;
     }
 
     static void remove(Path path) throws IOException {

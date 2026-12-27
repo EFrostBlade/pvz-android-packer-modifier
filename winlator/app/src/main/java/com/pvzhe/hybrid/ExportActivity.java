@@ -236,8 +236,12 @@ public final class ExportActivity extends Activity {
         setContentView(page);
     }
 
+    private static String date(SimpleDateFormat format, long millis) {
+        return millis > 0 ? format.format(new Date(millis)) : "无法获取";
+    }
+
     private final class Rows extends BaseAdapter {
-        private final SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.ROOT);
+        private final SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
         private List<File> visible = Collections.emptyList();
         private boolean home;
         @Override public void notifyDataSetChanged() {
@@ -276,28 +280,45 @@ public final class ExportActivity extends Activity {
                 line.setBackgroundResource(R.drawable.export_row);
                 line.setPadding(dp(12), 0, dp(12), 0);
                 line.setMinimumHeight(dp(54));
-                TextView name = text("", 15, text);
-                name.setCompoundDrawablePadding(dp(14));
-                name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-                line.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-                line.addView(text("", 12, muted), dp(86), -2);
-                if (getResources().getConfiguration().screenWidthDp >= 570)
-                    line.addView(text("", 12, muted), dp(140), -2);
-                TextView mark = text("", 19, accent);
-                mark.setGravity(Gravity.CENTER);
-                line.addView(mark, dp(32), -2);
+                line.setTag(new FileRow(line));
             }
             File file = visible.get(i);
             boolean dir = file.isDirectory(), checked = selected.contains(file);
             line.setActivated(checked);
-            TextView name = (TextView)line.getChildAt(0);
-            name.setText(file.getName());
-            name.setCompoundDrawablesWithIntrinsicBounds(dir ? R.drawable.export_folder : R.drawable.export_file, 0, 0, 0);
-            ((TextView)line.getChildAt(1)).setText(dir ? "文件夹" : Formatter.formatShortFileSize(ExportActivity.this, file.length()));
-            if (line.getChildCount() == 4)
-                ((TextView)line.getChildAt(2)).setText(format.format(new Date(file.lastModified())));
-            ((TextView)line.getChildAt(line.getChildCount() - 1)).setText(checked ? "✓" : dir ? "›" : "");
+            FileRow row = (FileRow)line.getTag();
+            row.name.setText(file.getName());
+            row.name.setCompoundDrawablesWithIntrinsicBounds(dir ? R.drawable.export_folder : R.drawable.export_file, 0, 0, 0);
+            row.size.setText(dir ? "文件夹" : Formatter.formatShortFileSize(ExportActivity.this, file.length()));
+            row.modified.setText("修改日期  " + date(format, file.lastModified()));
+            row.mark.setText(checked ? "✓" : dir ? "›" : "");
             return line;
+        }
+    }
+
+    private final class FileRow {
+        final TextView name = text("", 15, text), size = text("", 12, muted);
+        final TextView modified = text("", 12, muted), mark = text("", 19, accent);
+
+        FileRow(LinearLayout line) {
+            name.setCompoundDrawablePadding(dp(14));
+            name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            mark.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(0, -2, 1);
+            if (getResources().getConfiguration().screenWidthDp >= 600 * getResources().getConfiguration().fontScale) {
+                line.addView(name, fill);
+                line.addView(size, dp(86), -2);
+                line.addView(modified, -2, -2);
+            } else {
+                LinearLayout column = new LinearLayout(ExportActivity.this);
+                column.setOrientation(LinearLayout.VERTICAL);
+                column.setPadding(0, dp(6), dp(6), dp(6));
+                column.addView(name);
+                modified.setSingleLine(false);
+                column.addView(modified);
+                line.addView(column, fill);
+                line.addView(size, -2, -2);
+            }
+            line.addView(mark, dp(32), -2);
         }
     }
 
@@ -501,13 +522,49 @@ public final class ExportActivity extends Activity {
                 }, () -> {}, null)).show();
     }
 
-    private void showSize() {
+    private void showDetails() {
         List<File> files = targets();
-        long[] size = new long[1];
-        run("正在计算大小……", () -> size[0] = store.sizeOf(files), () ->
-                dialog(files.size() == 1 ? files.get(0).getName() : files.size() + " 项")
-                        .setMessage(Formatter.formatFileSize(this, size[0]) + "  ·  " + size[0] + " 字节")
-                        .setNegativeButton("关闭", null).show());
+        File single = files.size() == 1 ? files.get(0) : null;
+        Map<String, String> fields = new LinkedHashMap<>();
+        run("正在读取详细信息……", () -> {
+            ExportTree.Details details = store.details(files);
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+            Path target = (single == null ? current : single).toPath();
+            String relative = root.toPath().relativize(target).toString();
+            String path = paths[index] + (relative.isEmpty() ? "" : "/" + relative);
+            if (single == null) fields.put("已选择", files.size() + " 项");
+            else fields.put("类型", details.folders > 0 ? "文件夹" : "文件");
+            fields.put(single == null ? "所在目录" : "路径", path);
+            fields.put("大小", Formatter.formatFileSize(this, details.bytes) + "  ·  " + details.bytes + " 字节");
+            if (single == null || details.folders > 0) {
+                int folders = details.folders - (single == null ? 0 : 1);
+                fields.put(single == null ? "合计" : "包含", details.files + " 个文件，" + folders + " 个文件夹");
+            }
+            fields.put(single == null ? "最近修改日期" : "修改日期", date(format, details.modified));
+            if (single != null) {
+                long created = PackagedPayload.creationTime(single);
+                if (created > 0) fields.put("创建日期", date(format, created));
+            }
+        }, () -> {
+            ScrollView scroll = new ScrollView(this);
+            LinearLayout body = new LinearLayout(this);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(24), dp(12), dp(24), dp(8));
+            for (Map.Entry<String, String> field : fields.entrySet()) {
+                LinearLayout line = row();
+                line.setGravity(Gravity.TOP);
+                line.setPadding(0, dp(5), 0, dp(5));
+                TextView key = text(field.getKey(), 14, muted);
+                TextView value = text(field.getValue(), 14, text);
+                key.setSingleLine(false);
+                value.setSingleLine(false);
+                line.addView(key, dp(single == null ? 100 : 74), -2);
+                line.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+                body.addView(line);
+            }
+            scroll.addView(body);
+            dialog("详细信息").setView(scroll).setNegativeButton("关闭", null).show();
+        });
     }
 
     private void compress() {
@@ -542,7 +599,7 @@ public final class ExportActivity extends Activity {
             else selected.addAll(items);
             refresh();
         });
-        if (!selected.isEmpty()) actions.put("查看大小", this::showSize);
+        if (!selected.isEmpty()) actions.put("查看详细信息", this::showDetails);
         if (selected.isEmpty() && gameRoot && current.equals(root))
             actions.put("恢复安装包中的游戏文件", () -> dialog("恢复原始游戏目录？")
                     .setMessage("游戏目录内的修改将丢失，C 盘中的存档会保留。")

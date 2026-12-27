@@ -23,7 +23,7 @@ final class ExportTransfer {
     }
 
     List<File> destinations(ExportTree target, File dir) throws IOException {
-        source.sizeOf(entries); // validate descendants, including when an entire directory is moved
+        source.details(entries); // validate descendants, including when an entire directory is moved
         Set<String> taken = new HashSet<>();
         for (File child : target.list(dir)) taken.add(ExportTree.key(child.getName()));
         List<File> paths = new ArrayList<>();

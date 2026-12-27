@@ -67,6 +67,21 @@ public final class ExportTreeTest {
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("unix")) {
             ExportTree tree = new ExportTree(stage.toFile());
             List<File> selection = Collections.singletonList(stage.resolve("3.15").toFile());
+            File folder = selection.get(0);
+            File child = stage.resolve("3.15/game1_514.dat").toFile();
+            File empty = stage.resolve("Empty").toFile();
+            assert folder.setLastModified(1600000000000L);
+            assert empty.setLastModified(1610000000000L);
+            assert child.setLastModified(1620000000000L);
+            ExportTree.Details fileInfo = tree.details(Collections.singletonList(child));
+            assert fileInfo.files == 1 && fileInfo.folders == 0 && fileInfo.bytes == 3;
+            assert fileInfo.modified == child.lastModified();
+            ExportTree.Details folderInfo = tree.details(selection);
+            assert folderInfo.files == 2 && folderInfo.folders == 1 && folderInfo.bytes == 4;
+            assert folderInfo.modified == folder.lastModified();
+            ExportTree.Details combined = tree.details(Arrays.asList(folder, empty));
+            assert combined.files == 2 && combined.folders == 2 && combined.bytes == 4;
+            assert combined.modified == empty.lastModified();
             ExportTransfer clip = new ExportTransfer(tree, selection, false);
             reject(() -> clip.destinations(tree, selection.get(0)));
             reject(() -> new ExportTransfer(tree, selection, true).destinations(tree, stage.toFile()));
@@ -84,6 +99,7 @@ public final class ExportTreeTest {
             assert Files.size(root.resolve("clone/3.15/game.dat")) == 1;
             Files.createSymbolicLink(stage.resolve("link"), root);
             reject(() -> tree.list(stage.toFile()));
+            reject(() -> tree.details(Collections.singletonList(stage.resolve("link").toFile())));
             reject(() -> tree.check(root));
         }
         ExportTree.remove(stage);
@@ -112,7 +128,9 @@ public final class ExportTreeTest {
         assert both.encoding.equals(ExportText.UTF8) && both.alternate().encoding.equals(ExportText.GBK);
         Files.write(path, new byte[]{0, 7});
         reject(() -> ExportText.read(path));
-        Files.write(path, new byte[]{(byte)0xff});
+        // A lone GBK lead byte is incomplete on both Android and desktop JDKs.
+        // Some Android GBK decoders accept 0xff as a single-byte character.
+        Files.write(path, new byte[]{(byte)0x81});
         reject(() -> ExportText.read(path));
         Files.write(path, new byte[ExportText.LIMIT + 1]);
         reject(() -> ExportText.read(path));

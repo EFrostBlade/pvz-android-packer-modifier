@@ -656,6 +656,12 @@ final class PackagedPayload {
 
     private static native int renameAtomic(byte[] source, byte[] target, boolean exchange);
 
+    static long creationTime(File file) {
+        return birthTimeMillis(utf8Path(file));
+    }
+
+    private static native long birthTimeMillis(byte[] path);
+
     private static byte[] utf8Path(File path) {
         return (path.getAbsolutePath() + '\0').getBytes(StandardCharsets.UTF_8);
     }

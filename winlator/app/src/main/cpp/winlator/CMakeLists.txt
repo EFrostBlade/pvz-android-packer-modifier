@@ -20,6 +20,7 @@ add_library(winlator SHARED
             src/wine_registry_editor.c)
 
 target_link_libraries(winlator
+                      dl
                       log
                       android
                       jnigraphics
