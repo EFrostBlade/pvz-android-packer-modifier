@@ -28,7 +28,7 @@ foreach ($file in 'main.pak', 'bass.dll', 'gdi42.dll') {
 Get-ChildItem -LiteralPath "$src\fonts" -File -Exclude '*.py' | Copy-Item -Destination "$game\fonts"
 Copy-Item -LiteralPath "$src\logo.ico" -Destination "$project\icon.ico"
 Copy-Item -LiteralPath "$repo\app\registry.json" -Destination $project
-Copy-Item -LiteralPath "$PSScriptRoot\pack.json", "$PSScriptRoot\controls.json" -Destination $project
+Copy-Item -LiteralPath "$PSScriptRoot\pack.json", "$PSScriptRoot\controls.json", "$PSScriptRoot\exports.json" -Destination $project
 & cl.exe /nologo /W4 /O2 /MT /LD /utf-8 "/Fo$project\Sun321.obj" "/Fe$game\Sun321.dll" "$PSScriptRoot\Sun321.cpp" ws2_32.lib /link "/IMPLIB:$project\Sun321.lib"
 & python "$PSScriptRoot\link_game.py" $src
 

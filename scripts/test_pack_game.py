@@ -616,6 +616,31 @@ class PackGameTest(unittest.TestCase):
         self.assertEqual(packer.main(["init", str(project), "--app-id", "game.test"]), 1)
         self.assertEqual(packer.load_tips(project), ["saved"])
 
+    def test_sun321_keeps_modifier_and_save_access_with_custom_buttons(self):
+        project = self.temp / "Hybrid"
+        (project / "game").mkdir(parents=True)
+        (project / "overlay").mkdir()
+        (project / "game/PlantsVsZombies.exe").write_bytes(executable_bytes())
+        profile = SCRIPT.parent / "sun321"
+        (project / "registry.json").write_bytes((SCRIPT.parent.parent / "app/registry.json").read_bytes())
+        for name in ("pack.json", "exports.json"):
+            (project / name).write_bytes((profile / name).read_bytes())
+        controls = json.loads((profile / "controls.json").read_text(encoding="utf-8"))
+        controls["customs"] = [{"label": "铲子", "side": "left", "bind": "1"}]
+        (project / "controls.json").write_text(json.dumps(controls), encoding="utf-8")
+
+        output = self.temp / "staged"
+        doc = packer.stage_pack(packer.validate_pack(project, "com.pvzhe.sun321"), output)
+        self.assertIs(doc["controls"]["sun321"], True)
+        self.assertEqual(doc["controls"]["customs"], controls["customs"])
+        self.assertEqual([d["path"] for d in doc["exports"]],
+                         ["C/ProgramData/PopCap Games/PlantsVsZombies/pvzHE/yourdata"])
+        xml = ET.parse(output / "res/values/pack_branding.xml")
+        self.assertEqual(xml.find("bool[@name='pack_has_exports']").text, "true")
+        self.assertIn("FrostBlade", xml.find("string[@name='packaged_author_credit']").text)
+        with self.assertRaisesRegex(packer.PackError, "sun321"):
+            packer.controls_config({"sun321": 1})
+
     def test_export_folders(self):
         project = self.temp / "WithFolders"
         self.assertEqual(packer.main(["init", str(project), "--app-id", "game.test", "--exe", "Game.exe"]), 0)

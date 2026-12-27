@@ -1,4 +1,31 @@
-# pvz-android-packer
+# 杂交版 3.21 Android 打包器与内置修改器
+
+本项目由 FrostBlade 独立维护，基于七弦UwU 的 [pvz-android-packer](https://github.com/axh-xecoy/pvz-android-packer)，部分修改器功能移植自 [PVZHybrid_Editor](https://github.com/EFrostBlade/PVZHybrid_Editor)。仓库不含游戏本体、玩家存档或发布密钥。
+
+默认分支 `modifier` 包含悬浮工具栏、五页修改器和存档管理。`main` 保留上游原始代码。标签 [sun321-6042018](https://github.com/EFrostBlade/pvz-android-packer-modifier/tree/sun321-6042018) 对应合并前的 3.21 正式版源码。修改器只支持 [构建脚本](scripts/sun321/build.ps1) 校验的 **3.21** 原版程序，`app/` 中的上游示例与修改器使用不同的打包配置。
+
+## 构建 3.21 修改器
+
+1. 按[构建环境](docs/03-build-env.md)准备 Android 工具链。Windows 上还需 PowerShell 7、Visual Studio 2022 的 MSVC x86 编译工具和 Windows SDK。测试使用的 Python 依赖为 `lief==1.0.0`。
+2. 自行准备有权使用的 3.21 游戏目录，包含 `PlantsVsZombies.exe`、`main.pak`、`bass.dll`、`gdi42.dll`、`fonts/` 和 `logo.ico`。在仓库根目录运行以下命令，将游戏路径换成本机目录。
+
+```powershell
+python -m pip install lief==1.0.0
+pwsh -File scripts/sun321/build.ps1 -GameDir 'D:\Games\pvzHE'
+```
+
+脚本在 `artifacts/sun321-dll/` 中生成游戏副本、x86 DLL 和项目配置，原始游戏文件保持不变。默认生成调试 APK。要用自己的密钥构建正式包，先在上述脚本命令后加 `-ValidateOnly` 准备项目，再按[签名与发布](docs/release.md)配置签名并运行 `python scripts/pack-game.py artifacts/sun321-dll --variant release`。相同安装 ID 的应用需要相同签名才能覆盖升级。
+
+## 备份与恢复存档
+
+正常退出游戏后重新打开应用，在加载页右上角点 **文件管理 → 存档目录**。本次启动只管理存档，返回退出后再次启动即可游戏。
+
+- **备份**时保持文件未选中，点「导出全部 → 保存为 ZIP」并选择手机上的保存位置。
+- **恢复**前先备份现有存档，点「导入 → 解压 ZIP」。选择「合并导入」会保留备份中没有的文件，「完整替换」会移除这些文件。ZIP 根目录应直接包含存档文件。
+
+只开放 [yourdata 存档目录](scripts/sun321/exports.json)，工具栏偏好和游戏程序不在存档内。更多操作见[文件管理说明](docs/exports.md)。
+
+## 上游通用打包说明
 
 把 32 位 Windows 版《植物大战僵尸》及其改版打包成独立 Android APK。玩家点桌面图标就能进入游戏。打包作者在 [app/](app/) 里配置游戏、图标、屏幕按键和首次启动数据。
 

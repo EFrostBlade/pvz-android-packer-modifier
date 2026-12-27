@@ -1,3 +1,11 @@
+pvz-android-packer-modifier
+https://github.com/EFrostBlade/pvz-android-packer-modifier
+
+Changes by FrostBlade through 2026-12-27 include the Hybrid 3.21 build
+profile, in-game modifier, Android floating controls and integration of
+the upstream save import/export interface. See the modifier branch for
+the corresponding source and build instructions.
+
 pvz-android-packer
 https://github.com/axh-xecoy/pvz-android-packer
 
