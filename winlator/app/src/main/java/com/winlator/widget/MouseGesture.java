@@ -3,7 +3,7 @@ package com.winlator.widget;
 /** One touch owns a mouse gesture until the original finger lifts or the stream is cancelled. */
 public abstract class MouseGesture {
     public enum Mode {
-        DEFAULT, SCROLL, DRAG, FREE;
+        DEFAULT, SCROLL, FREE;
 
         public Mode next() {
             return values()[(ordinal() + 1) % values().length];
@@ -43,11 +43,10 @@ public abstract class MouseGesture {
 
     void down(int id, float x, float y) {
         cancel();
-        if (mode == Mode.DEFAULT) return;
         finger = id;
         moveTo(x, y);
         wheelY = y;
-        if (mode == Mode.DRAG) {
+        if (mode == Mode.DEFAULT) {
             latestX = x;
             latestY = y;
             moved = false;
@@ -58,7 +57,7 @@ public abstract class MouseGesture {
 
     void move(int id, float x, float y) {
         if (id != finger || finger < 0) return;
-        if (mode == Mode.DRAG) {
+        if (mode == Mode.DEFAULT) {
             if (latestX == x && latestY == y) return;
             latestX = x;
             latestY = y;

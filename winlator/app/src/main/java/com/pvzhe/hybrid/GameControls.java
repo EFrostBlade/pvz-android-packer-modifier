@@ -75,6 +75,7 @@ public final class GameControls {
             mouseButton.setOrientation(LinearLayout.VERTICAL);
             mouseButton.setGravity(Gravity.CENTER);
             mouseIcon = new ImageView(activity);
+            mouseIcon.setImageResource(R.drawable.ic_game_mouse);
             mouseLabel = new TextView(activity);
             mouseLabel.setGravity(Gravity.CENTER);
             mouseLabel.setIncludeFontPadding(false);
@@ -257,14 +258,13 @@ public final class GameControls {
             mouse.setVisibility(free ? View.VISIBLE : View.GONE);
         }
         touchpad.setMouseMode(mode);
-        boolean compact = mode == Mode.SCROLL || mode == Mode.DRAG;
+        boolean compact = mode == Mode.SCROLL;
         int size = dp(compact ? 20 : 28);
         mouseIcon.setLayoutParams(new LinearLayout.LayoutParams(size, size));
-        mouseIcon.setImageResource(mode == Mode.DRAG ? R.drawable.ic_game_grab : R.drawable.ic_game_mouse);
         if (compact) mouseIcon.setColorFilter(mouseLabel.getCurrentTextColor());
         else mouseIcon.clearColorFilter();
         mouseLabel.setVisibility(compact ? View.VISIBLE : View.GONE);
-        String name = mode == Mode.SCROLL ? "滑动" : mode == Mode.DRAG ? "拖拽" : free ? "自由" : "默认";
+        String name = compact ? "滑动" : free ? "自由" : "默认";
         mouseLabel.setText(name);
         mouseButton.setSelected(free);
         mouseButton.setContentDescription("鼠标，" + name + "模式，点按切换");

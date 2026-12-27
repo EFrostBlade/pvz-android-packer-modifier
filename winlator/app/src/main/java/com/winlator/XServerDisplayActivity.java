@@ -873,6 +873,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
         capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
         touchpadView = new TouchpadView(this, xServer, capturePointerOnExternalMouse);
+        touchpadView.setDragByDefault(packagedSession);
         touchpadView.setSensitivity(globalCursorSpeed);
         // PvZ 是纯点击的 2D 游戏：手指落点必须就是鼠标落点（绝对映射），
         // 默认的「相对移动 + 点光标所在处」在手机上等于点不到东西。

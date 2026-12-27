@@ -36,8 +36,17 @@ public final class MouseGestureTest extends MouseGesture {
 
     public static void main(String[] args) {
         MouseGestureTest m = new MouseGestureTest();
-        assert m.mode() == DEFAULT && DEFAULT.next() == SCROLL && SCROLL.next() == DRAG
-                && DRAG.next() == FREE && FREE.next() == DEFAULT;
+        assert m.mode() == DEFAULT && DEFAULT.next() == SCROLL
+                && SCROLL.next() == FREE && FREE.next() == DEFAULT;
+        // No toolbar interaction is needed to drag on first launch.
+        m.down(0, 12, 16);
+        m.expect("12,16");
+        m.step("press");
+        m.step("");
+        m.move(0, 20, 24);
+        m.up(0, 30, 40);
+        m.expect("20,24 30,40");
+        m.step("release");
         m.setMode(SCROLL);
         m.down(7, 10, 100);
         m.move(7, 22, 82);
@@ -48,7 +57,7 @@ public final class MouseGestureTest extends MouseGesture {
         m.up(1, 20, 32);
         m.expect("20,30");
 
-        m.setMode(DRAG);
+        m.setMode(DEFAULT);
         m.down(3, 10, 30);
         m.move(3, 20, 40);
         m.expect("10,30");
@@ -88,7 +97,7 @@ public final class MouseGestureTest extends MouseGesture {
         m.up(5, 40, 110);
         m.expect("release 30,100 40,110");
 
-        m.setMode(DRAG);
+        m.setMode(DEFAULT);
         m.down(4, 9, 9);
         m.cancel();
         m.move(4, 8, 8);

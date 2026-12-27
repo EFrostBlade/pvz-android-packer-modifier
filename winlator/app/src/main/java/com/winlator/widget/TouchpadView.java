@@ -37,6 +37,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private boolean pointerButtonLeftEnabled = true;
     private boolean pointerButtonRightEnabled = true;
     private boolean moveCursorToTouchpoint = false;
+    private boolean dragByDefault;
     private final MouseGesture mouse;
     private Finger fingerPointerButtonLeft;
     private Finger fingerPointerButtonRight;
@@ -184,6 +185,10 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         return mouse.mode();
     }
 
+    public void setDragByDefault(boolean enabled) {
+        dragByDefault = enabled;
+    }
+
     public void setMouseMode(MouseGesture.Mode mode) {
         if (mode == mouse.mode()) return;
         cancelTouchGesture();
@@ -213,7 +218,23 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             cancelTouchGesture();
             return true;
         }
-        if (mouse.mode() != MouseGesture.Mode.DEFAULT && !event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+        boolean touch = !event.isFromSource(InputDevice.SOURCE_MOUSE);
+        if (actionMasked == MotionEvent.ACTION_DOWN && numFingers != 0 && touch) {
+            cancelTouchGesture();
+        }
+        boolean defaultDrag = dragByDefault && mouse.mode() == MouseGesture.Mode.DEFAULT;
+        // Hand the stream to the original multi-touch handler until the last finger lifts.
+        // Release our left button before a two-finger scroll, including any pending press.
+        if (touch && defaultDrag && actionMasked == MotionEvent.ACTION_POINTER_DOWN && numFingers == 0) {
+            mouse.cancel();
+            int first = actionIndex == 0 ? 1 : 0;
+            int id = event.getPointerId(first);
+            if (id < MAX_FINGERS) {
+                fingers[id] = new Finger(event.getX(first), event.getY(first));
+                numFingers++;
+            }
+        }
+        if (touch && (mouse.mode() != MouseGesture.Mode.DEFAULT || (defaultDrag && numFingers == 0))) {
             if (!isEnabled()) {
                 mouse.cancel();
                 return true;
@@ -233,9 +254,6 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                     break;
             }
             return true;
-        }
-        if (actionMasked == MotionEvent.ACTION_DOWN && numFingers != 0 && !event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-            cancelTouchGesture();
         }
         if (pointerId >= MAX_FINGERS) return true;
 
@@ -289,7 +307,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private void handleFingerUp(Finger finger1) {
         switch (numFingers) {
             case 1:
-                if (finger1.isTap()) {
+                // In packaged games this path only sees the tail of a multi-finger gesture.
+                if (!dragByDefault && finger1.isTap()) {
                     if (moveCursorToTouchpoint) xServer.injectPointerMove(finger1.x, finger1.y);
                     pressPointerButtonLeft(finger1);
                     // 按下和抬起之间要留一点时间：有的游戏（PvZ 的对话框按钮就是）
